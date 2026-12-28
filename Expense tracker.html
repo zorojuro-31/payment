@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Expense tracker</title>
+<meta name="claude:search" content="A personal expense tracker. Add spending with an amount, category and date, see the month’s total against a budget, and review a breakdown by category. Styled like a bank passbook.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#14302b;--mute:#5b736d;--line:#cbdad5;--accent:#0f6b58;--on:#fff;--over:#b3261e;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1c19;--card:#172824;--ink:#e4f0ec;--mute:#93ada6;--line:#2c443e;--accent:#5fd0b4;--on:#0f1c19;--over:#ff8a80;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1c19;--card:#172824;--ink:#e4f0ec;--mute:#93ada6;--line:#2c443e;--accent:#5fd0b4;--on:#0f1c19;--over:#ff8a80;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Bricolage Grotesque",system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:24px 16px 48px}
+h1{font-size:1.1rem;margin:0 0 20px}
+h2{font-size:1.1rem;margin:32px 0 8px}
+.total{font-size:clamp(2.6rem,12vw,4.5rem);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.mute{color:var(--mute)}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:var(--accent)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+label{display:grid;gap:3px;font-size:.85rem;color:var(--mute);flex:1 1 130px}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:9px 10px;min-height:44px;min-width:0;width:100%}
+button{width:auto;cursor:pointer}
+.primary{background:var(--accent);color:var(--on);border-color:var(--accent);font-weight:600}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+li div{flex:1;min-width:0;overflow-wrap:anywhere}
+li small{display:block;color:var(--mute)}
+li button{background:none;border:0;color:var(--mute);padding:4px 8px}
+#err{color:var(--over);min-height:1.4em;margin:6px 0 0}
+.over{color:var(--over)}.over+.bar i,.bar i.over{background:var(--over)}
+summary{font-weight:600;padding:14px 0;cursor:pointer}
+details{border-bottom:1px solid var(--line)}details>*:last-child{margin-bottom:14px}
+.check{display:flex;align-items:center;gap:8px;flex-basis:100%}.check input{width:20px;min-height:20px;flex:none}
+.months{display:flex;gap:6px;align-items:end;height:150px;margin-bottom:14px}.months div{flex:1;display:flex;flex-direction:column;justify-content:end;height:100%;text-align:center;font-size:.72rem;min-width:0}.months i{display:block;background:var(--accent);border-radius:3px 3px 0 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Expense tracker</h1>
+<div class="row"><label>Month<input type="month" id="month"></label><label>Budget (₹)<input type="number" id="budget" min="0" inputmode="decimal"></label><label>Income (₹)<input type="number" id="income" min="0" inputmode="decimal"></label></div>
+<p class="mute" style="margin:20px 0 4px">Spent this month</p>
+<div class="total" id="total"></div>
+<div class="bar"><i id="fill"></i></div>
+<div id="left" class="mute"></div><div id="saved"></div>
+
+<h2 id="formTitle">Add an expense</h2>
+<form id="form"><div class="row">
+<label>Amount (₹)<input id="amt" type="number" step="0.01" min="0.01" inputmode="decimal" required></label>
+<label>Category<select id="cat"></select></label>
+<label>Paid by<select id="pay"><option>UPI</option><option>Cash</option><option>Card</option><option>Bank</option></select></label>
+<label>Date<input id="date" type="date" required></label>
+<label>Note (optional)<input id="note" maxlength="80"></label>
+<label class="check" id="repWrap"><input type="checkbox" id="rep">Repeat every month</label>
+<button class="primary" id="go">Add expense</button><button type="button" id="cancel" hidden>Cancel</button>
+</div></form>
+<p id="err" role="alert"></p>
+
+<h2>Entries</h2>
+<div class="row"><label>Search<input id="q" type="search"></label><label>Category<select id="fcat"></select></label><label>Paid by<select id="fpay"><option value="">All</option><option>UPI</option><option>Cash</option><option>Card</option><option>Bank</option></select></label></div>
+<ul id="list"></ul>
+<p><button id="undo" hidden>Undo delete</button></p>
+
+<details open><summary>By category</summary><div id="cats"></div></details>
+<details><summary>Last 6 months</summary><div class="months" id="trend"></div></details>
+<details><summary>Categories and limits</summary><div id="caps"></div>
+<div class="row"><label>New category<input id="newcat" maxlength="30"></label><button id="addcat">Add category</button></div></details>
+<details><summary>Repeating expenses</summary><ul id="recs"></ul></details>
+<details><summary>Backup</summary><p><button id="export" hidden>Export CSV</button></p>
+<label>Import a CSV exported from here<input type="file" id="file" accept=".csv,text/csv"></label><p id="msg" role="status"></p></details>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const KEY='expense-tracker';
+let data={items:[],budget:'',income:{},caps:{},cats:['Food','Groceries','Transport','Rent','Bills','Shopping','Health','Other'],recs:[]},removed=null,editing=null;
+try{data={...data,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}
+const money=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+const d=new Date(),today=new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),now=today.slice(0,7);
+const shift=(m,n)=>{const[y,mo]=m.split('-').map(Number);return new Date(Date.UTC(y,mo-1+n,1)).toISOString().slice(0,7)};
+const sum=a=>a.reduce((s,x)=>s+Math.round(x.amt*100),0)/100;
+const inMonth=m=>data.items.filter(x=>x.date.startsWith(m));
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data));$('err').textContent=''}catch(e){$('err').textContent='This browser is blocking storage, so changes will be lost when you close the page.'}}
+function el(tag,text,parent){const e=document.createElement(tag);e.textContent=text;parent.append(e);return e}
+function btn(text,parent,fn){const b=el('button',text,parent);b.type='button';b.onclick=fn;return b}
+function bar(parent,pct,over){const b=el('div','',parent);b.className='bar';const i=el('i','',b);i.style.width=Math.min(100,pct)+'%';if(over)i.className='over'}
+function options(){for(const[id,all]of[['cat',false],['fcat',true]]){const s=$(id),v=s.value;s.textContent='';if(all)el('option','All',s).value='';data.cats.forEach(c=>el('option',c,s).value=c);if(data.cats.includes(v))s.value=v}}
+function repeat(){
+ let added=false;
+ data.recs.forEach(r=>{
+  for(let m=shift(r.last,1);m<=now;m=shift(m,1)){
+   const[y,mo]=m.split('-').map(Number),day=Math.min(r.day,new Date(y,mo,0).getDate()),date=m+'-'+String(day).padStart(2,'0');
+   if(date>today)break;
+   data.items.push({amt:r.amt,cat:r.cat,pay:r.pay,note:r.note,date});r.last=m;added=true;
+  }
+ });
+ if(added)save();
+}
+function render(){
+ const m=$('month').value||now,items=inMonth(m),total=sum(items),b=+data.budget,inc=+data.income[m]||0;
+ $('income').value=data.income[m]||'';
+ $('total').textContent=money(total);
+ $('fill').style.width=b?Math.min(100,total/b*100)+'%':'0';$('fill').className=b&&total>b?'over':'';
+ $('left').textContent=!b?'Set a budget to see what’s left.':total>b?money(total-b)+' over budget':money(b-total)+' left of '+money(b);
+ $('saved').textContent=inc?(total>inc?'Overspent income by '+money(total-inc):'Savings so far: '+money(inc-total)):'';
+ const sums=Object.create(null);items.forEach(x=>sums[x.cat]=(sums[x.cat]||0)+x.amt);
+ $('cats').textContent='';
+ Object.entries(sums).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{
+  const cap=+data.caps[c]||0,row=el('div',c+': '+money(v)+(cap?' of '+money(cap)+(v>cap?', over limit':v>=cap*.8?', close to limit':''):''),$('cats'));
+  if(cap&&v>=cap*.8)row.className='over';
+  bar($('cats'),v/(cap||total)*100,cap&&v>cap);
+ });
+ if(!items.length)el('p','Nothing to show yet.',$('cats'));
+ const q=$('q').value.toLowerCase(),fc=$('fcat').value,fp=$('fpay').value;
+ const shown=items.filter(x=>(x.note+' '+x.cat).toLowerCase().includes(q)&&(!fc||x.cat===fc)&&(!fp||x.pay===fp)).sort((a,b)=>b.date.localeCompare(a.date));
+ $('list').textContent='';
+ shown.forEach(x=>{
+  const li=el('li','',$('list')),info=el('div',x.note||x.cat,li);
+  el('small',[x.cat,x.pay,new Date(x.date+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'})].filter(Boolean).join(', '),info);
+  el('strong',money(x.amt),li);
+  btn('Edit',li,()=>edit(x));
+  btn('✕',li,()=>{removed=x;data.items=data.items.filter(y=>y!==x);if(editing===x)reset();$('undo').hidden=false;save();render()}).setAttribute('aria-label','Delete '+(x.note||x.cat));
+ });
+ if(!shown.length)el('li',items.length?'No entries match your search.':'No expenses this month. Add one above.',$('list'));
+ const months=[-5,-4,-3,-2,-1,0].map(n=>shift(m,n)),totals=months.map(k=>sum(inMonth(k))),max=Math.max(1,...totals);
+ $('trend').textContent='';
+ months.forEach((k,i)=>{const c=el('div','',$('trend'));el('span',totals[i]?'₹'+Intl.NumberFormat('en-IN',{notation:'compact'}).format(totals[i]):'',c);el('i','',c).style.height=totals[i]/max*70+'%';el('span',new Date(k+'-01T00:00').toLocaleDateString('en-IN',{month:'short'}),c)});
+ $('recs').textContent='';
+ data.recs.forEach(r=>{const li=el('li','',$('recs'));el('div',(r.note||r.cat)+', '+money(r.amt)+' on day '+r.day,li);btn('Stop',li,()=>{data.recs=data.recs.filter(y=>y!==r);save();render()})});
+ if(!data.recs.length)el('li','None yet. Tick “Repeat every month” when adding one.',$('recs'));
+}
+function caps(){$('caps').textContent='';data.cats.forEach(c=>{const l=el('label',c+' monthly limit (₹)',$('caps')),i=el('input','',l);i.type='number';i.min=0;i.inputMode='decimal';i.value=data.caps[c]||'';i.oninput=()=>{data.caps[c]=i.value;save();render()}})}
+function reset(){editing=null;$('amt').value=$('note').value='';$('rep').checked=false;$('repWrap').hidden=$('cancel').hidden=false;$('cancel').hidden=true;$('go').textContent='Add expense';$('formTitle').textContent='Add an expense'}
+function edit(x){editing=x;for(const k of['amt','cat','date','note'])$(k).value=x[k];$('pay').value=x.pay||'UPI';$('repWrap').hidden=true;$('cancel').hidden=false;$('go').textContent='Save changes';$('formTitle').textContent='Edit expense';$('form').scrollIntoView()}
+$('form').onsubmit=e=>{
+ e.preventDefault();
+ const x={amt:+$('amt').value,cat:$('cat').value,pay:$('pay').value,date:$('date').value,note:$('note').value.trim()};
+ if(editing)Object.assign(editing,x);
+ else{data.items.push(x);if($('rep').checked)data.recs.push({...x,day:+x.date.slice(8),last:x.date.slice(0,7)})}
+ $('month').value=x.date.slice(0,7);reset();save();repeat();render();
+};
+$('cancel').onclick=reset;
+$('undo').onclick=()=>{if(removed)data.items.push(removed);removed=null;$('undo').hidden=true;save();render()};
+$('budget').oninput=()=>{data.budget=$('budget').value;save();render()};
+$('income').onchange=()=>{data.income[$('month').value||now]=$('income').value;save();render()};
+$('month').onchange=$('q').oninput=$('fcat').onchange=$('fpay').onchange=render;
+$('addcat').onclick=()=>{const c=$('newcat').value.trim();if(c&&!data.cats.includes(c)){data.cats.push(c);$('newcat').value='';save();options();caps()}};
+const cell=v=>'"'+String(v??'').replace(/^(?=[=+\-@])/,"'").replace(/"/g,'""')+'"';
+(async()=>{const dl=await window.claude?.use('downloads');if(!dl)return;$('export').hidden=false;
+ $('export').onclick=async()=>{const rows=[['date','amount','category','payment','note'],...data.items.map(x=>[x.date,x.amt,x.cat,x.pay,x.note])];
+  try{await dl.save({filename:'expenses-'+today+'.csv',data:'\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\n')});$('msg').textContent='Export saved.'}catch(e){$('msg').textContent='Export didn’t finish. Tap Export CSV to try again.'}};
+})();
+function parse(t){const rows=[];let row=[],v='',q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){v+='"';i++}else q=false}else v+=c}else if(c==='"')q=true;else if(c===','){row.push(v);v=''}else if(c==='\n'){row.push(v.replace(/\r$/,''));rows.push(row);row=[];v=''}else v+=c}if(v||row.length){row.push(v);rows.push(row)}return rows}
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;
+ const key=x=>[x.date,x.amt,x.cat,x.pay||'',x.note].join('|'),have=new Set(data.items.map(key));let n=0;
+ parse((await f.text()).replace(/^\ufeff/,'')).slice(1).forEach(([date,amt,cat,pay,note=''])=>{
+  const x={date,amt:+amt,cat:(cat||'Other').replace(/^'/,''),pay:pay||'',note:note.replace(/^'/,'')};
+  if(!/^\d{4}-\d\d-\d\d$/.test(date)||!(x.amt>0)||have.has(key(x)))return;
+  if(!data.cats.includes(x.cat))data.cats.push(x.cat);data.items.push(x);n++});
+ save();options();caps();render();$('msg').textContent='Imported '+n+' new entries.';$('file').value=''};
+$('date').value=today;$('month').value=now;$('budget').value=data.budget;
+options();caps();repeat();render();
+</script>
+</body>
+</html>
